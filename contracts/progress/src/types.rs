@@ -1,7 +1,6 @@
 use soroban_sdk::{contracttype, Address};
 
 pub use scoutchain_shared_types::{ContractHealth, ProgressLevel};
-
 /// A single entry in the immutable progress history
 #[contracttype]
 #[derive(Clone, Debug)]
@@ -16,6 +15,19 @@ pub struct ProgressEntry {
     pub milestone_ref: u32,
     /// Ledger sequence number at the time of the level change
     pub ledger_sequence: u32,
+}
+
+/// A paginated view of a player's progress history.
+///
+/// Returned by [`ProgressContract::get_progress_history`] when the on-chain
+/// history may exceed a single page. `entries` holds at most `limit` items
+/// starting at history index `offset + 1`. `total_count` is the full history
+/// length so callers can compute the next offset without a second round-trip.
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct ProgressHistoryPage {
+    pub entries: soroban_sdk::Vec<ProgressEntry>,
+    pub total_count: u32,
 }
 
 #[contracttype]

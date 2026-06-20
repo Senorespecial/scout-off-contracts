@@ -38,7 +38,7 @@
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
                 },
                 {
-                  "u64": "1"
+                  "u64": "2"
                 },
                 {
                   "u32": 1
@@ -63,7 +63,7 @@
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
                 },
                 {
-                  "u64": "1"
+                  "u64": "2"
                 },
                 {
                   "u32": 2
@@ -88,7 +88,7 @@
                   "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
                 },
                 {
-                  "u64": "1"
+                  "u64": "2"
                 },
                 {
                   "u32": 3
@@ -100,10 +100,6 @@
         }
       ]
     ],
-    [],
-    [],
-    [],
-    [],
     []
   ],
   "ledger": {
@@ -129,7 +125,7 @@
                     "symbol": "HistoryCounter"
                   },
                   {
-                    "u64": "1"
+                    "u64": "2"
                   }
                 ]
               },
@@ -156,7 +152,7 @@
                     "symbol": "HistoryEntry"
                   },
                   {
-                    "u64": "1"
+                    "u64": "2"
                   },
                   {
                     "u32": 1
@@ -166,6 +162,14 @@
               "durability": "persistent",
               "val": {
                 "map": [
+                  {
+                    "key": {
+                      "symbol": "ledger_sequence"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
                   {
                     "key": {
                       "symbol": "milestone_ref"
@@ -203,7 +207,7 @@
                       "symbol": "player_id"
                     },
                     "val": {
-                      "u64": "1"
+                      "u64": "2"
                     }
                   },
                   {
@@ -243,7 +247,7 @@
                     "symbol": "HistoryEntry"
                   },
                   {
-                    "u64": "1"
+                    "u64": "2"
                   },
                   {
                     "u32": 2
@@ -253,6 +257,14 @@
               "durability": "persistent",
               "val": {
                 "map": [
+                  {
+                    "key": {
+                      "symbol": "ledger_sequence"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
                   {
                     "key": {
                       "symbol": "milestone_ref"
@@ -290,7 +302,7 @@
                       "symbol": "player_id"
                     },
                     "val": {
-                      "u64": "1"
+                      "u64": "2"
                     }
                   },
                   {
@@ -330,7 +342,7 @@
                     "symbol": "HistoryEntry"
                   },
                   {
-                    "u64": "1"
+                    "u64": "2"
                   },
                   {
                     "u32": 3
@@ -340,6 +352,14 @@
               "durability": "persistent",
               "val": {
                 "map": [
+                  {
+                    "key": {
+                      "symbol": "ledger_sequence"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
                   {
                     "key": {
                       "symbol": "milestone_ref"
@@ -377,7 +397,7 @@
                       "symbol": "player_id"
                     },
                     "val": {
-                      "u64": "1"
+                      "u64": "2"
                     }
                   },
                   {
@@ -417,7 +437,7 @@
                     "symbol": "PlayerLevel"
                   },
                   {
-                    "u64": "1"
+                    "u64": "2"
                   }
                 ]
               },

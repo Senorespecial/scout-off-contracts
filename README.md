@@ -139,7 +139,7 @@ Progress levels are configured per player and enforced on-chain by authorized va
 ### Query Functions
 
 - `get_player(player_id)` — Full player profile with progress level and IPFS links
-- `get_progress_history(player_id)` — Tamper-proof timeline of milestone approvals
+- `get_progress_history(player_id, offset, limit)` — Tamper-proof timeline of milestone approvals; paginated, returns a `ProgressHistoryPage` with `entries` and `total_count`
 - `filter_players(region, position, min_level)` — Scout discovery query
 - `get_validators()` — Active validator registry
 - `health()` — On-chain health check

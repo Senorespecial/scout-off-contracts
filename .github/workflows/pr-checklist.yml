@@ -1,0 +1,68 @@
+name: PR Checklist
+
+# Runs on pull_request (read-only) rather than pull_request_target so it is
+# safe to enable on public forks. Pull_request_target grants write tokens
+# and is reserved for repo-trusted workflows.
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  validate-pr-body:
+    name: Validate PR body has issue reference
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if PR body lacks a `Closes #N` reference
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -z "$PR_BODY" ]; then
+            echo "::error::PR body is empty. Add a description that closes an issue (e.g. 'Closes #123')."
+            exit 1
+          fi
+          # Accept uppercase/lowercase variants of the GitHub issue keywords.
+          # Use PCRE (-P) so `\b` is a real word boundary. The previous ERE
+          # used `[[:<:]]` which grep -E treats as an invalid POSIX character
+          # class (`grep: Invalid character class name`).
+          if echo "$PR_BODY" | grep -Pqi '\b(closes|fixes|resolves)\s+#[0-9]+\b'; then
+            echo "Found issue reference in PR body."
+            echo "$PR_BODY" | grep -Pion '\b(closes|fixes|resolves)\s+#[0-9]+\b'
+            exit 0
+          fi
+          echo "::error::PR body must contain a 'Closes #N' / 'Fixes #N' / 'Resolves #N' reference."
+          echo "::error::Add a line like 'Closes #123' to the PR description."
+          exit 1
+
+  validate-template:
+    name: Validate PR template categories are addressed
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every checklist category from the PR template is answered
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -z "$PR_BODY" ]; then
+            echo "::error::PR body is empty."
+            exit 1
+          fi
+          # Headers from .github/pull_request_template.md we require to appear.
+          required_headers=(
+            "Contract change checklist"
+            "Cross-cutting change checklist"
+            "Bindings regeneration"
+            "Local validation"
+            "Issue reference"
+          )
+          missing=0
+          for hdr in "${required_headers[@]}"; do
+            if ! echo "$PR_BODY" | grep -Fq "$hdr"; then
+              echo "::error::Missing section in PR description: '$hdr'"
+              missing=1
+            fi
+          done
+          exit $missing

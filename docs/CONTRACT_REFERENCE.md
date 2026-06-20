@@ -762,11 +762,24 @@ stellar contract invoke --id $PROGRESS_CONTRACT_ID \
 
 ---
 
-#### `get_progress_history(player_id: u64) -> Vec<ProgressEntry>`
+#### `get_progress_history(player_id: u64, offset: u32, limit: u32) -> ProgressHistoryPage`
 
-Return all history entries for a player in chronological order (index 1..=N),
-capped at 50 entries to bound gas consumption. Returns an empty `Vec` for
-unknown player IDs.
+Return a paginated slice of a player's history in chronological order (history
+index `offset + 1` ..= `offset + min(limit, MAX_HISTORY_PAGE_SIZE)`).
+
+* `offset` — entries to skip (use `0` for the first page). Out-of-range offsets
+  return an empty page together with the accurate `total_count`.
+* `limit`  — maximum entries to return. Clamped to `MAX_HISTORY_PAGE_SIZE`
+  (50) to keep gas costs bounded. Passing `0` returns `total_count` only.
+
+`ProgressHistoryPage` shape:
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `entries` | `Vec<ProgressEntry>` | Up to `limit` entries, oldest first |
+| `total_count` | `u32` | Full history length so callers can paginate without a second round-trip |
+
+Returns `total_count = 0` and `entries = []` for unknown player IDs.
 
 | | |
 |---|---|
@@ -774,8 +787,13 @@ unknown player IDs.
 | **Errors** | None |
 
 ```bash
+# First page (offset 0, page size 50)
 stellar contract invoke --id $PROGRESS_CONTRACT_ID \
-  -- get_progress_history --player_id 1
+  -- get_progress_history --player_id 1 --offset 0 --limit 50
+
+# Second page (skip first 50)
+stellar contract invoke --id $PROGRESS_CONTRACT_ID \
+  -- get_progress_history --player_id 1 --offset 50 --limit 50
 ```
 
 ---
