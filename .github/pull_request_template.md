@@ -28,6 +28,7 @@ item that applies; for items that don't, delete the line with a note like
 - [ ] **Error code changes** — `CONTRACT_REFERENCE.md` error codes table and `README.md` error tables reflect any new / renumbered variants
 - [ ] **TTL constant changes** — `INSTANCE_TTL_*` / `PERSISTENT_TTL_*` / `TRIAL_TTL_*` reviewed against production ledger cadence
 - [ ] **Storage key additions** — any new `DataKey` variant reviewed for collision and documented in the enum's doc comment
+- [ ] **Bindings regeneration** — re-ran `./scripts/generate-bindings.sh [network]` after any contract-API / event / error-code change and committed the updated `bindings/{registration,verification,progress,scout_access}/` tree; treat the regenerated `bindings/` tree as in-repo truth (do not hand-patch generated files)
 
 ## Local validation
 

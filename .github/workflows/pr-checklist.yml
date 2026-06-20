@@ -54,6 +54,7 @@ jobs:
           required_headers=(
             "Contract change checklist"
             "Cross-cutting change checklist"
+            "Bindings regeneration"
             "Local validation"
             "Issue reference"
           )

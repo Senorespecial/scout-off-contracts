@@ -74,7 +74,10 @@ The repository ships with a GitHub Actions workflow
    keywords.
 2. Verifies that the PR body contains every required section from
    `.github/pull_request_template.md` (Contract change checklist,
-   Cross-cutting change checklist, Local validation, Issue reference).
+   Cross-cutting change checklist, **Bindings regeneration**, Local
+   validation, Issue reference) — `grep -Fq` will match a section header
+   _or_ a checklist item, so ticking the bullet under
+   `Cross-cutting change checklist` is sufficient.
 
 To satisfy the workflow, make sure the PR description references the
 issue(s) with one of the recognised GitHub closing keywords.
