@@ -4,9 +4,14 @@ mod events;
 mod types;
 
 use errors::ProgressError;
-use types::{ContractHealth, DataKey, ProgressEntry, ProgressLevel};
+use types::{ContractHealth, DataKey, ProgressEntry, ProgressHistoryPage, ProgressLevel};
 
 use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
+
+/// Upper bound on entries returned by a single `get_progress_history` call.
+/// Caps SDK `Vec` growth so gas costs stay predictable; callers paginate by
+/// advancing `offset` until `entries.len() < limit` or `offset >= total_count`.
+const MAX_HISTORY_PAGE_SIZE: u32 = 50;
 
 const INSTANCE_TTL_MIN: u32 = 100;
 const INSTANCE_TTL_MAX: u32 = 500;
@@ -184,22 +189,48 @@ impl ProgressContract {
         Ok(entry)
     }
 
-    /// Return all history entries for a player in chronological order (index 1..=N).
-    /// Capped at 50 entries to bound gas consumption.
-    /// Returns an empty Vec if the player has no history.
-    pub fn get_progress_history(env: Env, player_id: u64) -> Vec<ProgressEntry> {
-        const MAX_ENTRIES: u32 = 50;
+    /// Return a paginated slice of a player's history in chronological order
+    /// (history index `offset + 1` ..= `offset + effective_limit`).
+    ///
+    /// * `offset` — number of entries to skip from the start of the history
+    ///   (use `0` for the first page). Out-of-range offsets return an empty
+    ///   page together with the accurate [`ProgressHistoryPage::total_count`].
+    /// * `limit`  — maximum number of entries to return. Clamped to
+    ///   [`MAX_HISTORY_PAGE_SIZE`] (50) to keep gas costs bounded. A
+    ///   `limit` of `0` returns the total count with no entries.
+    ///
+    /// `total_count` is the full history length so callers can drive
+    /// pagination without a second round-trip to `get_history_count`.
+    pub fn get_progress_history(
+        env: Env,
+        player_id: u64,
+        offset: u32,
+        limit: u32,
+    ) -> ProgressHistoryPage {
+        Self::bump_instance_ttl(&env);
 
-        let count: u32 = env
+        let total_count: u32 = env
             .storage()
             .persistent()
             .get(&DataKey::HistoryCounter(player_id))
             .unwrap_or(0u32);
 
-        let limit = count.min(MAX_ENTRIES);
+        // Empty page when offset is beyond the end OR caller asked for zero rows.
+        // We still return total_count so the caller can rewind or detect EOF.
         let mut entries: Vec<ProgressEntry> = Vec::new(&env);
+        if offset >= total_count || limit == 0 {
+            return ProgressHistoryPage {
+                entries,
+                total_count,
+            };
+        }
 
-        for i in 1..=limit {
+        let effective_limit = limit.min(MAX_HISTORY_PAGE_SIZE);
+        // Upper bound is the smaller of (offset + limit, total_count) — never
+        // read past the end of the history.
+        let end_index = offset.saturating_add(effective_limit).min(total_count);
+
+        for i in (offset + 1)..=end_index {
             if let Some(entry) = env
                 .storage()
                 .persistent()
@@ -209,7 +240,10 @@ impl ProgressContract {
             }
         }
 
-        entries
+        ProgressHistoryPage {
+            entries,
+            total_count,
+        }
     }
 
     pub fn health(env: Env) -> ContractHealth {
@@ -427,36 +461,43 @@ mod tests {
         client.advance_level(&validator, &player_id, &2u32);
         client.advance_level(&validator, &player_id, &3u32);
 
-        let history = client.get_progress_history(&player_id);
+        let page = client.get_progress_history(&player_id, &0u32, &50u32);
 
-        assert_eq!(history.len(), 3);
+        assert_eq!(page.total_count, 3);
+        assert_eq!(page.entries.len(), 3);
 
         // Entry 1: Unverified → VerifiedIdentity
-        assert_eq!(history.get(0).unwrap().old_level, ProgressLevel::Unverified);
         assert_eq!(
-            history.get(0).unwrap().new_level,
+            page.entries.get(0).unwrap().old_level,
+            ProgressLevel::Unverified
+        );
+        assert_eq!(
+            page.entries.get(0).unwrap().new_level,
             ProgressLevel::VerifiedIdentity
         );
-        assert_eq!(history.get(0).unwrap().milestone_ref, 1u32);
+        assert_eq!(page.entries.get(0).unwrap().milestone_ref, 1u32);
 
         // Entry 2: VerifiedIdentity → PerformanceMilestones
         assert_eq!(
-            history.get(1).unwrap().old_level,
+            page.entries.get(1).unwrap().old_level,
             ProgressLevel::VerifiedIdentity
         );
         assert_eq!(
-            history.get(1).unwrap().new_level,
+            page.entries.get(1).unwrap().new_level,
             ProgressLevel::PerformanceMilestones
         );
-        assert_eq!(history.get(1).unwrap().milestone_ref, 2u32);
+        assert_eq!(page.entries.get(1).unwrap().milestone_ref, 2u32);
 
         // Entry 3: PerformanceMilestones → EliteTier
         assert_eq!(
-            history.get(2).unwrap().old_level,
+            page.entries.get(2).unwrap().old_level,
             ProgressLevel::PerformanceMilestones
         );
-        assert_eq!(history.get(2).unwrap().new_level, ProgressLevel::EliteTier);
-        assert_eq!(history.get(2).unwrap().milestone_ref, 3u32);
+        assert_eq!(
+            page.entries.get(2).unwrap().new_level,
+            ProgressLevel::EliteTier
+        );
+        assert_eq!(page.entries.get(2).unwrap().milestone_ref, 3u32);
     }
 
     #[test]
@@ -466,8 +507,117 @@ mod tests {
         client.initialize(&admin);
 
         // Player 999 has never had advance_level called
-        let history = client.get_progress_history(&999u64);
-        assert_eq!(history.len(), 0);
+        let page = client.get_progress_history(&999u64, &0u32, &50u32);
+        assert_eq!(page.entries.len(), 0);
+        assert_eq!(page.total_count, 0);
+    }
+
+    #[test]
+    fn test_get_progress_history_pagination_walks_all_entries() {
+        let (env, client) = setup();
+        let admin = Address::generate(&env);
+        client.initialize(&admin);
+
+        let validator = Address::generate(&env);
+        let player_id = 7u64;
+
+        // Write 12 alternating advance + reset pairs → 24 history entries,
+        // then paginate them in pages of 7 to exercise the loop.
+        for i in 1..=12u32 {
+            client.advance_level(&validator, &player_id, &i);
+            client.reset_player_level(&player_id, &ProgressLevel::Unverified);
+        }
+        assert_eq!(client.get_history_count(&player_id), 24);
+
+        let page_size: u32 = 7;
+        let mut walked: u32 = 0;
+        let mut offset: u32 = 0;
+        loop {
+            let page = client.get_progress_history(&player_id, &offset, &page_size);
+            assert_eq!(page.total_count, 24, "total_count is stable across pages");
+            walked += page.entries.len();
+            if page.entries.len() < page_size {
+                break;
+            }
+            offset += page.entries.len();
+        }
+        assert_eq!(walked, 24);
+    }
+
+    #[test]
+    fn test_get_progress_history_offset_beyond_count_returns_empty_page() {
+        let (env, client) = setup();
+        let admin = Address::generate(&env);
+        client.initialize(&admin);
+
+        let validator = Address::generate(&env);
+        let player_id = 1u64;
+        client.advance_level(&validator, &player_id, &1u32);
+        client.advance_level(&validator, &player_id, &2u32);
+
+        // Way past the end of the history: empty entries, accurate total_count.
+        let page = client.get_progress_history(&player_id, &999u32, &50u32);
+        assert_eq!(page.entries.len(), 0);
+        assert_eq!(page.total_count, 2);
+    }
+
+    #[test]
+    fn test_get_progress_history_limit_zero_returns_total_count_only() {
+        let (env, client) = setup();
+        let admin = Address::generate(&env);
+        client.initialize(&admin);
+
+        let validator = Address::generate(&env);
+        let player_id = 2u64;
+        client.advance_level(&validator, &player_id, &1u32);
+        client.advance_level(&validator, &player_id, &2u32);
+        client.advance_level(&validator, &player_id, &3u32);
+
+        let page = client.get_progress_history(&player_id, &0u32, &0u32);
+        assert_eq!(page.entries.len(), 0);
+        assert_eq!(page.total_count, 3);
+    }
+
+    #[test]
+    fn test_get_progress_history_limit_clamped_to_max_page_size() {
+        let (env, client) = setup();
+        let admin = Address::generate(&env);
+        client.initialize(&admin);
+
+        let validator = Address::generate(&env);
+        let player_id = 3u64;
+        // Write exactly MAX_HISTORY_PAGE_SIZE (50) + 1 history entries by
+        // alternating advance + reset. This avoids hitting AlreadyAtMaxLevel
+        // (you can only advance 3 tiers before the contract refuses) while
+        // still exceeding the 50-entry cap so we can verify the clamp.
+        for i in 0..51u32 {
+            if i % 2 == 0 {
+                client.advance_level(&validator, &player_id, &(i + 1));
+            } else {
+                client.reset_player_level(&player_id, &ProgressLevel::Unverified);
+            }
+        }
+        assert_eq!(client.get_history_count(&player_id), 51);
+
+        // Ask for 10,000 — effective limit clamped to 50.
+        let page = client.get_progress_history(&player_id, &0u32, &10_000u32);
+        assert_eq!(page.entries.len(), 50);
+        assert_eq!(page.total_count, 51);
+
+        // Walking the full 51 entries in pages of 30 (each page still clamped to 30).
+        let page_size: u32 = 30;
+        let mut walked: u32 = 0;
+        let mut offset: u32 = 0;
+        loop {
+            let page = client.get_progress_history(&player_id, &offset, &page_size);
+            walked += page.entries.len();
+            if page.entries.len() < page_size {
+                break;
+            }
+            offset += page.entries.len();
+        }
+        assert_eq!(walked, 51);
+        assert_eq!(page.total_count, 51);
     }
 
     #[test]
