@@ -48,6 +48,13 @@ that applies; for items that don't, delete the line with a note like
 - [ ] **Storage key additions** — Any new `DataKey` variant was reviewed for
       collision potential against reserved symbol names and documented in the
       `DataKey` enum's doc comment (`contracts/<contract>/src/types.rs`).
+- [ ] **Bindings regeneration** — Re-ran `./scripts/generate-bindings.sh [network]`
+      after a public-contract API change (new/changed/renamed fn signature or
+      `Vec<T>` → page-struct shape) **or** an event/error-code change, and
+      committed the updated `bindings/{registration,verification,progress,scout_access}/`
+      tree so the published TypeScript client cannot drift away from the on-chain WASM.
+      Treat the regenerated `bindings/` tree as in-repo truth: do not hand-patch
+      generated files; regenerate from source of truth.
 
 - [ ] New functions have unit tests covering the happy path and at least one error case
 - [ ] Any new `DataKey` variant is documented with a comment
