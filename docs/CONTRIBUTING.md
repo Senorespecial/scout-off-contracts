@@ -62,8 +62,9 @@ The repository ships with a GitHub Actions workflow
 
 1. **Fails the check** if the PR body does not contain at least one
    `Closes #N` / `Fixes #N` reference. Both issues this PR closes must be
-   referenced verbatim — the workflow parses the body for the pattern
-   `(?i)(closes|fixes|resolves)\s+#[0-9]+`.
+   referenced verbatim — the workflow uses PCRE with the pattern
+   `\b(closes|fixes|resolves)\s+#[0-9]+\b` to detect GitHub's closing
+   keywords.
 2. Verifies that the PR body contains every required section from
    `.github/pull_request_template.md` (Contract change checklist,
    Cross-cutting change checklist, Local validation, Issue reference).

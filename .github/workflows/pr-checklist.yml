@@ -26,9 +26,12 @@ jobs:
             exit 1
           fi
           # Accept uppercase/lowercase variants of the GitHub issue keywords.
-          if echo "$PR_BODY" | grep -Eq '[[:<:]]?(closes|fixes|resolves)[[:>::]]?[[:space:]]+#[0-9]+'; then
+          # Use PCRE (-P) so `\b` is a real word boundary. The previous ERE
+          # used `[[:<:]]` which grep -E treats as an invalid POSIX character
+          # class (`grep: Invalid character class name`).
+          if echo "$PR_BODY" | grep -Pqi '\b(closes|fixes|resolves)\s+#[0-9]+\b'; then
             echo "Found issue reference in PR body."
-            echo "$PR_BODY" | grep -Eon '[[:<:]]?(closes|fixes|resolves)[[:>::]]?[[:space:]]+#[0-9]+'
+            echo "$PR_BODY" | grep -Pion '\b(closes|fixes|resolves)\s+#[0-9]+\b'
             exit 0
           fi
           echo "::error::PR body must contain a 'Closes #N' / 'Fixes #N' / 'Resolves #N' reference."
